@@ -12,28 +12,28 @@ npm run dev
 ## Deploy to GitHub Pages
 
 The GitHub Actions workflow builds and deploys this site whenever you push to
-the `master` branch. It also supports manual runs from the Actions tab. Vite
+the `main` branch. It also supports manual runs from the Actions tab. Vite
 uses the Pages base path during the workflow build, so imported images and other
 assets work from a project site's subpath.
 
 1. Create a GitHub repository for this project.
 2. In the repository, open **Settings → Pages** and set the build and deployment
    source to **GitHub Actions**.
-3. Add the repository as a remote and push the `master` branch (replace the
+3. Add the repository as a remote and push the `main` branch (replace the
    URL with your repository's URL):
 
    ```sh
    git remote add origin https://github.com/<OWNER>/<REPOSITORY>.git
    git add .
    git commit -m "Prepare GitHub Pages deployment"
-   git push -u origin master
+   git push -u origin main
    ```
 
 4. Open the repository's **Actions** tab and wait for **Deploy to GitHub Pages**
    to finish. The site URL is shown in the deployment job; project sites
    typically use `https://<OWNER>.github.io/<REPOSITORY>/`.
 
-If your default branch is not `master`, update the branch in
+If your default branch is not `main`, update the branch in
 `.github/workflows/deploy.yml` before pushing.
 
 ## Project structure
