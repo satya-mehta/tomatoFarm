@@ -446,6 +446,12 @@
   padding-top: 8px;
 }
 
+.trend-chart__plot {
+  position: relative;
+  min-width: 0;
+  min-height: 170px;
+}
+
 .chart-y-labels {
   display: flex;
   flex-direction: column;
@@ -460,6 +466,89 @@
   height: 100%;
   min-height: 170px;
   overflow: visible;
+}
+
+.chart-point-hit {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+.chart-point-hit:focus-visible {
+  stroke: #0f172a;
+  stroke-width: 1.5px;
+  outline: none;
+}
+
+.chart-point {
+  pointer-events: none;
+  transition: r 140ms ease, filter 140ms ease;
+}
+
+.chart-point--active {
+  filter: drop-shadow(0 0 3px rgb(15 23 42 / 28%));
+}
+
+.chart-crosshair {
+  stroke: #94a3b8;
+  stroke-dasharray: 3 4;
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.chart-tooltip {
+  position: absolute;
+  z-index: 2;
+  top: 7px;
+  display: grid;
+  width: min(148px, calc(100% - 16px));
+  gap: 5px;
+  padding: 8px 9px;
+  transform: translateX(-50%);
+  border: 1px solid rgb(226 232 240 / 90%);
+  border-radius: 9px;
+  background: rgb(255 255 255 / 96%);
+  box-shadow: 0 5px 16px rgb(15 23 42 / 12%);
+  color: var(--color-text-secondary);
+  font-size: 9px;
+  pointer-events: none;
+  animation: chart-tooltip-in 120ms ease-out;
+}
+
+.chart-tooltip > strong {
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--color-border-soft);
+  color: var(--color-text);
+  font-size: 10px;
+}
+
+.chart-tooltip__row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.chart-tooltip__row > i {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+}
+
+.chart-tooltip__row > b {
+  margin-left: auto;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes chart-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 3px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
 }
 
 .chart-x-labels {
@@ -859,6 +948,7 @@
 }
 
 .history-chart__plot {
+  position: relative;
   height: 108px;
 }
 
@@ -866,6 +956,19 @@
   width: 100%;
   height: 100%;
   overflow: visible;
+}
+
+.history-chart__bar {
+  fill: #58c5f3;
+  cursor: crosshair;
+  transition: fill 140ms ease, filter 140ms ease;
+}
+
+.history-chart__bar--active,
+.history-chart__bar:focus-visible {
+  fill: #38bdf8;
+  filter: drop-shadow(0 2px 3px rgb(14 165 233 / 30%));
+  outline: none;
 }
 
 .history-chart__days {

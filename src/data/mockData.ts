@@ -83,11 +83,6 @@ export const sensorHistory = [
   { time: '12AM', soilMoisture: 76, temperature: 56, humidity: 31 },
 ]
 
-export const trendSeries = [
-  { color: '#10b981', points: '10,72 60,63 110,68 160,53 210,56 260,47 310,64' },
-  { color: '#fb3758', points: '10,111 60,118 110,132 160,108 210,120 260,123 310,104' },
-  { color: '#0ea5e9', points: '10,157 60,151 110,154 160,149 210,157 260,161 310,151' },
-]
-
 export const historyBars = [61, 76, 72, 64, 81, 92, 88]
 export const historyDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+export const historyTemperatures = [22, 24, 23, 26, 25, 27, 24]
