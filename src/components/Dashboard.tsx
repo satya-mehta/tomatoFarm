@@ -27,30 +27,32 @@ import leafImage from '../assets/leaf-health.png'
 import {
   alerts as initialAlerts,
   historicalSummary,
+  mockSensorHistory,
   quickInsights,
-  sensorHistory,
-  sensorReadings,
 } from '../data/mockData'
-import type { AlertItem } from '../data/mockData'
+import type { SensorReading, AlertItem } from '../data/mockData'
+import type { SensorConnection } from '../hooks/useSensorData'
 import './Dashboard.css'
 
-const metricCards = [
-  { label: 'SOIL MOISTURE', value: '68%', status: 'Optimal', icon: Sprout, tone: 'soil' as const },
-  { label: 'TEMPERATURE', value: '21.5°C', status: 'Normal', icon: ThermometerSun, tone: 'temperature' as const },
-  { label: 'HUMIDITY', value: '74%', status: 'Good', icon: Droplets, tone: 'humidity' as const },
-  { label: 'SOIL PH', value: '6.8', status: 'Ideal', icon: FlaskConical, tone: 'ph' as const },
-  { label: 'N-P-K', value: '85-62-47', status: 'Balanced', icon: Leaf, tone: 'npk' as const },
-]
-
-function exportTelemetry(format: 'csv' | 'json') {
+function exportTelemetry(format: 'csv' | 'json', readings: SensorReading[]) {
   const contents =
     format === 'json'
-      ? JSON.stringify(sensorHistory, null, 2)
+      ? JSON.stringify(readings, null, 2)
       : [
-          'time,soilMoisture,temperature,humidity',
-          ...sensorHistory.map(
-            ({ time, soilMoisture, temperature, humidity }) =>
-              `${time},${soilMoisture},${temperature},${humidity}`,
+          'timestamp,deviceId,soilMoisture,temperature,humidity,soilPH,nitrogen,phosphorus,potassium,rainProbability',
+          ...readings.map((reading) =>
+            [
+              reading.timestamp,
+              reading.deviceId,
+              reading.soilMoisture,
+              reading.temperature,
+              reading.humidity,
+              reading.soilPH,
+              reading.nitrogen,
+              reading.phosphorus,
+              reading.potassium,
+              reading.rainProbability,
+            ].join(','),
           ),
         ].join('\n')
   const blob = new Blob([contents], {
@@ -64,13 +66,48 @@ function exportTelemetry(format: 'csv' | 'json') {
   URL.revokeObjectURL(downloadUrl)
 }
 
-function Dashboard() {
+type DashboardProps = {
+  readings: SensorReading[]
+  connection: SensorConnection
+  errorMessage: string | null
+  lastUpdated: string | null
+}
+
+function Dashboard({ readings, connection, errorMessage, lastUpdated }: DashboardProps) {
   const [activeAlerts, setActiveAlerts] = useState<AlertItem[]>(initialAlerts)
   const [alertListOpen, setAlertListOpen] = useState(false)
   const [autoMode, setAutoMode] = useState(true)
   const [irrigationRunning, setIrrigationRunning] = useState(false)
   const [historyRange, setHistoryRange] = useState<'7D' | '30D' | '90D'>('7D')
   const [trendRange, setTrendRange] = useState('24 Hours')
+  const latestReading = readings.at(-1) ?? mockSensorHistory[mockSensorHistory.length - 1]
+  const liveLabel = connection === 'connected' ? 'LIVE' : 'DEMO'
+  const trendRangeHours = trendRange === '24 Hours' ? 24 : trendRange === '12 Hours' ? 12 : 6
+  const trendEnd = Date.parse(lastUpdated ?? latestReading.timestamp)
+  const trendReadings = readings.filter(
+    ({ timestamp }) => trendEnd - Date.parse(timestamp) <= trendRangeHours * 60 * 60 * 1000,
+  )
+  const connectionLabel = {
+    connecting: 'Connecting',
+    connected: 'ESP8266 Connected',
+    waiting: 'Waiting for ESP8266',
+    offline: 'Demo data',
+  }[connection]
+  const metricCards = [
+    { label: 'SOIL MOISTURE', value: `${latestReading.soilMoisture}%`, status: 'Optimal', icon: Sprout, tone: 'soil' as const },
+    { label: 'TEMPERATURE', value: `${latestReading.temperature}°C`, status: 'Normal', icon: ThermometerSun, tone: 'temperature' as const },
+    { label: 'HUMIDITY', value: `${latestReading.humidity}%`, status: 'Good', icon: Droplets, tone: 'humidity' as const },
+    { label: 'SOIL PH', value: latestReading.soilPH.toFixed(1), status: 'Ideal', icon: FlaskConical, tone: 'ph' as const },
+    { label: 'N-P-K', value: `${latestReading.nitrogen}-${latestReading.phosphorus}-${latestReading.potassium}`, status: 'Balanced', icon: Leaf, tone: 'npk' as const },
+  ]
+  const overviewReadings = [
+    { label: 'Soil Moisture', value: `${latestReading.soilMoisture}%`, icon: Leaf, color: '#16a34a' },
+    { label: 'Temperature', value: `${latestReading.temperature}°C`, icon: ThermometerSun, color: '#f59e0b' },
+    { label: 'Humidity', value: `${latestReading.humidity}%`, icon: Droplets, color: '#2563eb' },
+    { label: 'pH', value: latestReading.soilPH.toFixed(1), icon: FlaskConical, color: '#9333ea' },
+    { label: 'NPK', value: `${latestReading.nitrogen}-${latestReading.phosphorus}-${latestReading.potassium}`, icon: FlaskConical, color: '#0f766e' },
+    { label: 'Rain Prob.', value: `${latestReading.rainProbability}%`, icon: Cloud, color: '#0ea5e9' },
+  ]
 
   return (
     <div className="dashboard">
@@ -97,7 +134,7 @@ function Dashboard() {
 
       <section aria-label="Current sensor metrics" className="metrics-grid">
         {metricCards.map((metric) => (
-          <MetricCard key={metric.label} {...metric} />
+          <MetricCard key={metric.label} {...metric} liveLabel={liveLabel} />
         ))}
       </section>
 
@@ -105,14 +142,19 @@ function Dashboard() {
         <article className="panel field-overview">
           <div className="panel-heading">
             <h2>Real-Time Field Overview</h2>
-            <span className="small-live"><span />Live</span>
+            <span
+              className={`small-live small-live--${connection}`}
+              title={errorMessage ?? undefined}
+            >
+              <span />{connectionLabel}
+            </span>
           </div>
           <div className="camera-frame">
             <img src={tomatoesImage} alt="Ripening tomatoes growing on a healthy vine" />
             <span className="camera-label">CAM_04 · Tomato Room #12</span>
           </div>
           <div className="sensor-list">
-            {sensorReadings.map(({ label, value, icon: Icon, color }) => (
+            {overviewReadings.map(({ label, value, icon: Icon, color }) => (
               <div className="sensor-row" key={label}>
                 <Icon aria-hidden="true" color={color} size={16} strokeWidth={1.9} />
                 <span>{label}</span>
@@ -142,7 +184,10 @@ function Dashboard() {
               <ChevronDown aria-hidden="true" size={12} />
             </label>
           </div>
-          <TrendChart />
+          <TrendChart
+            range={trendRange}
+            readings={trendReadings.length ? trendReadings : [latestReading]}
+          />
         </article>
 
         <article className="panel alerts-panel">
@@ -290,11 +335,11 @@ function Dashboard() {
           <div className="panel-heading"><h2>Data Export</h2></div>
           <p>Export telemetry readings, climate logs, and diagnosis summaries for external reporting.</p>
           <div className="export-actions">
-            <button className="export-action export-action--csv" onClick={() => exportTelemetry('csv')} type="button">
+            <button className="export-action export-action--csv" onClick={() => exportTelemetry('csv', readings)} type="button">
               <ArrowDownToLine size={17} />
               <span>Export<br />CSV</span>
             </button>
-            <button className="export-action export-action--json" onClick={() => exportTelemetry('json')} type="button">
+            <button className="export-action export-action--json" onClick={() => exportTelemetry('json', readings)} type="button">
               <CircleHelp size={17} />
               <span>Export<br />JSON</span>
             </button>

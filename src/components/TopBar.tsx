@@ -1,14 +1,28 @@
 import { useState } from 'react'
 import { Bell, ChevronDown, Circle, Menu } from 'lucide-react'
 import farmerAvatar from '../assets/farmer-avatar.png'
+import type { SensorConnection } from '../hooks/useSensorData'
 
 type TopBarProps = {
   isNavigationExpanded: boolean
   onMenuClick: () => void
+  connection: SensorConnection
+  lastUpdated: string | null
 }
 
-function TopBar({ isNavigationExpanded, onMenuClick }: TopBarProps) {
+function TopBar({ isNavigationExpanded, onMenuClick, connection, lastUpdated }: TopBarProps) {
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const statusLabel = {
+    connecting: 'Connecting',
+    connected: 'Live',
+    waiting: 'Waiting',
+    offline: 'Demo',
+  }[connection]
+  const updatedLabel = lastUpdated
+    ? `Last sensor reading: ${new Date(lastUpdated).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}`
+    : connection === 'offline'
+      ? 'Sensor API unavailable'
+      : 'Waiting for first sensor reading'
 
   return (
     <header className="topbar">
@@ -23,13 +37,13 @@ function TopBar({ isNavigationExpanded, onMenuClick }: TopBarProps) {
         >
           <Menu size={19} />
         </button>
-        <span className="live-pill">
+        <span className={`live-pill live-pill--${connection}`}>
           <span className="live-dot" />
-          Live
+          {statusLabel}
         </span>
         <span className="last-updated">
           <Circle aria-hidden="true" size={7} fill="currentColor" />
-          Last Updated: Apr 26, 2025 • 14:32:18
+          {updatedLabel}
         </span>
       </div>
 

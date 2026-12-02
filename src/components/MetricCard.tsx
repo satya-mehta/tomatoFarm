@@ -6,9 +6,10 @@ export type MetricCardProps = {
   status: string
   icon: LucideIcon
   tone: 'soil' | 'temperature' | 'humidity' | 'ph' | 'npk'
+  liveLabel: 'LIVE' | 'DEMO'
 }
 
-function MetricCard({ label, value, status, icon: Icon, tone }: MetricCardProps) {
+function MetricCard({ label, value, status, icon: Icon, tone, liveLabel }: MetricCardProps) {
   return (
     <article className={`metric-card metric-card--${tone}`}>
       <div className="metric-card__top">
@@ -23,7 +24,7 @@ function MetricCard({ label, value, status, icon: Icon, tone }: MetricCardProps)
           <span />
           {status}
         </span>
-        <span className="metric-live">LIVE&nbsp; 3s</span>
+        <span className="metric-live">{liveLabel}</span>
       </div>
     </article>
   )

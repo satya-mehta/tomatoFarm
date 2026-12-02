@@ -11,6 +11,7 @@ node_modules
 dist
 dist-ssr
 *.local
+/esp8266/TomatoFarmSensor/secrets.h
 
 # Editor directories and files
 .vscode/*

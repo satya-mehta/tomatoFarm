@@ -2,9 +2,11 @@ import { useState } from 'react'
 import Dashboard from './components/Dashboard'
 import Sidebar from './components/Sidebar'
 import TopBar from './components/TopBar'
+import { useSensorData } from './hooks/useSensorData'
 import './App.css'
 
 function App() {
+  const { readings, connection, lastUpdated, errorMessage } = useSensorData()
   const [activePage, setActivePage] = useState('Dashboard')
   const [menuOpen, setMenuOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
@@ -41,9 +43,19 @@ function App() {
         />
       )}
       <div className="workspace">
-        <TopBar isNavigationExpanded={navigationExpanded} onMenuClick={toggleNavigation} />
+        <TopBar
+          connection={connection}
+          isNavigationExpanded={navigationExpanded}
+          lastUpdated={lastUpdated}
+          onMenuClick={toggleNavigation}
+        />
         <main className="main-content">
-          <Dashboard />
+          <Dashboard
+            connection={connection}
+            errorMessage={errorMessage}
+            lastUpdated={lastUpdated}
+            readings={readings}
+          />
         </main>
       </div>
     </div>

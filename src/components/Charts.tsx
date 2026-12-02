@@ -3,12 +3,12 @@ import {
   historyBars,
   historyDays,
   historyTemperatures,
-  sensorHistory,
 } from '../data/mockData'
+import type { SensorReading } from '../data/mockData'
 
 const trendSeries = [
   { key: 'soilMoisture', label: 'Soil Moisture', color: '#10b981', unit: '%' },
-  { key: 'temperature', label: 'Temperature', color: '#fb3758', unit: '' },
+  { key: 'temperature', label: 'Temperature', color: '#fb3758', unit: '°C' },
   { key: 'humidity', label: 'Humidity', color: '#0ea5e9', unit: '%' },
 ] as const
 
@@ -41,10 +41,28 @@ function ChartTooltip({
   )
 }
 
-function TrendChart() {
+function formatTime(timestamp: string) {
+  return new Date(timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+
+function TrendChart({ readings, range }: { readings: SensorReading[]; range: string }) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null)
-  const activeReading = activeIndex === null ? null : sensorHistory[activeIndex]
-  const activeX = activeIndex === null ? 0 : 10 + activeIndex * 50
+  const chartReadings =
+    readings.length <= 7
+      ? readings
+      : Array.from({ length: 7 }, (_, index) =>
+          readings[Math.round((index * (readings.length - 1)) / 6)],
+        )
+  const activeReading = activeIndex === null ? null : chartReadings[activeIndex]
+  const pointX = (index: number) =>
+    chartReadings.length < 2 ? 160 : 10 + (index * 300) / (chartReadings.length - 1)
+  const activeX = activeIndex === null ? 0 : pointX(activeIndex)
+  const axisReadings =
+    chartReadings.length <= 5
+      ? chartReadings
+      : [0, 0.25, 0.5, 0.75, 1].map((fraction) =>
+          chartReadings[Math.round(fraction * (chartReadings.length - 1))],
+        )
 
   return (
     <div className="trend-chart">
@@ -57,7 +75,7 @@ function TrendChart() {
       </div>
       <div className="trend-chart__plot">
         <svg
-          aria-label="24-hour soil moisture, temperature and humidity trend"
+          aria-label={`${range} soil moisture, temperature and humidity trend`}
           className="trend-chart__svg"
           onPointerLeave={() => setActiveIndex(null)}
           preserveAspectRatio="none"
@@ -85,11 +103,15 @@ function TrendChart() {
             />
           )}
           {trendSeries.map((series) => {
-            const points = sensorHistory.map((reading, index) => ({
-              x: 10 + index * 50,
-              y: 198 - reading[series.key] * 1.76,
+            const points = chartReadings.map((reading, index) => ({
+              x: pointX(index),
+              y: 198 - (
+                series.key === 'temperature'
+                  ? ((reading.temperature - 10) / 30) * 100
+                  : reading[series.key]
+              ) * 1.76,
               value: reading[series.key],
-              time: reading.time,
+              time: reading.timestamp,
             }))
 
             return (
@@ -105,7 +127,7 @@ function TrendChart() {
                 {points.map((point, index) => (
                   <g key={`${series.key}-${point.time}-${index}`}>
                     <circle
-                      aria-label={`${point.time}: ${series.label} ${point.value}${series.unit}`}
+                      aria-label={`${formatTime(point.time)}: ${series.label} ${point.value}${series.unit}`}
                       className="chart-point-hit"
                       cx={point.x}
                       cy={point.y}
@@ -137,16 +159,14 @@ function TrendChart() {
               color: series.color,
             }))}
             left={Math.min(78, Math.max(22, (activeX / 320) * 100))}
-            title={activeReading.time}
+            title={formatTime(activeReading.timestamp)}
           />
         )}
       </div>
       <div className="chart-x-labels" aria-hidden="true">
-        <span>12AM</span>
-        <span>6AM</span>
-        <span>12PM</span>
-        <span>6PM</span>
-        <span>12AM</span>
+        {axisReadings.map((reading, index) => (
+          <span key={`${reading.timestamp}-${index}`}>{formatTime(reading.timestamp)}</span>
+        ))}
       </div>
     </div>
   )

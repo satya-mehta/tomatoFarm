@@ -281,6 +281,20 @@
   font-weight: 700;
 }
 
+.live-pill--offline,
+.live-pill--waiting,
+.live-pill--connecting {
+  border-color: #fde68a;
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.live-pill--offline .live-dot,
+.live-pill--waiting .live-dot,
+.live-pill--connecting .live-dot {
+  color: #f59e0b;
+}
+
 .live-dot {
   width: 6px;
   height: 6px;

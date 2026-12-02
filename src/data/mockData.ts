@@ -1,29 +1,32 @@
-import {
-  CloudRain,
-  Droplets,
-  FlaskConical,
-  Leaf,
-  ThermometerSun,
-  type LucideIcon,
-} from 'lucide-react'
 import diseaseImage from '../assets/alert-disease.png'
 import heatImage from '../assets/alert-heat.png'
 import moistureImage from '../assets/alert-moisture.png'
 
 export type SensorReading = {
-  label: string
-  value: string
-  icon: LucideIcon
-  color: string
+  deviceId: string
+  timestamp: string
+  soilMoisture: number
+  temperature: number
+  humidity: number
+  soilPH: number
+  nitrogen: number
+  phosphorus: number
+  potassium: number
+  rainProbability: number
 }
 
-export const sensorReadings: SensorReading[] = [
-  { label: 'Soil Moisture', value: '68%', icon: Leaf, color: '#16a34a' },
-  { label: 'Temperature', value: '21.5°C', icon: ThermometerSun, color: '#f59e0b' },
-  { label: 'Humidity', value: '74%', icon: Droplets, color: '#2563eb' },
-  { label: 'pH', value: '6.8', icon: FlaskConical, color: '#9333ea' },
-  { label: 'NPK', value: '85-62-47', icon: FlaskConical, color: '#0f766e' },
-  { label: 'Rain Prob.', value: '12%', icon: CloudRain, color: '#0ea5e9' },
+const demoDeviceId = 'demo-esp8266'
+const demoTimestamp = (hoursAgo: number) =>
+  new Date(Date.now() - hoursAgo * 60 * 60 * 1000).toISOString()
+
+export const mockSensorHistory: SensorReading[] = [
+  { deviceId: demoDeviceId, timestamp: demoTimestamp(24), soilMoisture: 72, temperature: 22, humidity: 68, soilPH: 6.7, nitrogen: 82, phosphorus: 61, potassium: 46, rainProbability: 10 },
+  { deviceId: demoDeviceId, timestamp: demoTimestamp(20), soilMoisture: 76, temperature: 19, humidity: 72, soilPH: 6.8, nitrogen: 84, phosphorus: 62, potassium: 47, rainProbability: 8 },
+  { deviceId: demoDeviceId, timestamp: demoTimestamp(16), soilMoisture: 74, temperature: 21, humidity: 70, soilPH: 6.8, nitrogen: 84, phosphorus: 62, potassium: 47, rainProbability: 12 },
+  { deviceId: demoDeviceId, timestamp: demoTimestamp(12), soilMoisture: 80, temperature: 25, humidity: 64, soilPH: 6.8, nitrogen: 85, phosphorus: 62, potassium: 47, rainProbability: 16 },
+  { deviceId: demoDeviceId, timestamp: demoTimestamp(8), soilMoisture: 79, temperature: 24, humidity: 66, soilPH: 6.8, nitrogen: 85, phosphorus: 62, potassium: 47, rainProbability: 14 },
+  { deviceId: demoDeviceId, timestamp: demoTimestamp(4), soilMoisture: 83, temperature: 23, humidity: 71, soilPH: 6.8, nitrogen: 85, phosphorus: 62, potassium: 47, rainProbability: 12 },
+  { deviceId: demoDeviceId, timestamp: demoTimestamp(0), soilMoisture: 68, temperature: 21.5, humidity: 74, soilPH: 6.8, nitrogen: 85, phosphorus: 62, potassium: 47, rainProbability: 12 },
 ]
 
 export type AlertItem = {
@@ -72,16 +75,6 @@ export const historicalSummary = {
   averageMoisture: '71%',
   wateringEfficiency: '94.8%',
 }
-
-export const sensorHistory = [
-  { time: '12AM', soilMoisture: 72, temperature: 52, humidity: 28 },
-  { time: '4AM', soilMoisture: 76, temperature: 50, humidity: 31 },
-  { time: '8AM', soilMoisture: 74, temperature: 45, humidity: 29 },
-  { time: '12PM', soilMoisture: 80, temperature: 54, humidity: 32 },
-  { time: '4PM', soilMoisture: 79, temperature: 49, humidity: 28 },
-  { time: '8PM', soilMoisture: 83, temperature: 47, humidity: 27 },
-  { time: '12AM', soilMoisture: 76, temperature: 56, humidity: 31 },
-]
 
 export const historyBars = [61, 76, 72, 64, 81, 92, 88]
 export const historyDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']

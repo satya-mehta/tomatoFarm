@@ -284,6 +284,20 @@
   background: #10b981;
 }
 
+.small-live--offline,
+.small-live--waiting,
+.small-live--connecting {
+  border-color: #fde68a;
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.small-live--offline > span,
+.small-live--waiting > span,
+.small-live--connecting > span {
+  background: #f59e0b;
+}
+
 .field-overview {
   display: flex;
   flex-direction: column;
