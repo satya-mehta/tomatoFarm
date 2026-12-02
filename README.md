@@ -17,7 +17,7 @@ In a second terminal:
 npm run dev
 ```
 
-The dashboard polls the Node.js API every five seconds. If the API is not
+The dashboard polls the Node.js API every two seconds. If the API is not
 running or no ESP8266 has posted yet, it keeps showing the bundled demo readings
 and labels the connection state accordingly.
 
@@ -53,10 +53,11 @@ Before uploading it:
    Render URL in `API_URL` instead.
 5. Upload the sketch and open Serial Monitor at `115200` baud.
 6. Copy the `Sensor controls: http://...` address printed in Serial Monitor into
-   a browser on the same Wi-Fi network. Move a slider to set a manual value and
-   immediately queue it for the dashboard; select **Resume random readings**
-   to return to the random sensor functions. The ESP8266 continues hosting this
-   control page on port `80`.
+   a browser on the same Wi-Fi network. Readings start with fixed values.
+   Slider changes update the ESP's current values; the ESP sends the complete
+   set on its next 3-second reading cycle. Use the **Random readings** toggle
+   to start or stop simulation; it is off by default. The ESP8266 continues
+   hosting this control page on port `80`.
 
 To send a test reading without the board, use PowerShell in another terminal:
 
@@ -77,10 +78,13 @@ Invoke-RestMethod -Uri "http://localhost:3001/api/readings" `
   -Method Post -ContentType "application/json" -Body $reading
 ```
 
-The sketch currently generates a separate random value in each `read...`
-function and posts every 3 seconds (`READING_INTERVAL_MS`). Replace those
-functions with the actual sensor reads when the hardware is connected. The API
-validates each value and returns HTTP `201` for accepted readings.
+The sketch sends the complete sensor set on a 3-second schedule
+(`READING_INTERVAL_MS`), using fixed values by default. Slider changes are held
+by the ESP and included in the next scheduled reading; they do not create an
+extra API post. The **Random readings** toggle enables or pauses the separate
+random generator functions. Replace those functions with actual sensor reads
+when the hardware is connected. The API validates each value and returns HTTP
+`201` for accepted readings.
 
 Local development leaves the write token unset for convenience, so keep the
 local API on a trusted network. The Render deployment requires a bearer token

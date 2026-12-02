@@ -36,7 +36,7 @@ export function useSensorData() {
         setConnection('offline')
         setErrorMessage(error instanceof Error ? error.message : 'Unable to reach the sensor API.')
       } finally {
-        if (active) timeoutId = window.setTimeout(() => void refresh(), 5_000)
+        if (active) timeoutId = window.setTimeout(() => void refresh(), 2_000)
       }
     }
 

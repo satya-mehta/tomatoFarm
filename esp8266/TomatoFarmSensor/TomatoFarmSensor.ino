@@ -15,8 +15,7 @@ const unsigned long READING_INTERVAL_MS = 3000;
 ESP8266WebServer webServer(80);
 BearSSL::X509List renderRootCa(RENDER_ROOT_CA_CERT);
 unsigned long lastReadingAt = 0;
-bool manualMode = false;
-bool sendReadingNow = false;
+bool manualMode = true;
 int lastApiStatus = 0;
 
 float soilMoistureValue = 68.0;
@@ -135,6 +134,38 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     }
     button:hover { background: #105b40; }
     button:focus-visible, input:focus-visible { outline: 3px solid #9de5c7; outline-offset: 2px; }
+    .random-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 10px;
+      border: 1px solid #dfe9e2;
+      background: #f3f7f4;
+      color: #34443a;
+    }
+    .random-toggle:hover { background: #e8f2ec; }
+    .random-toggle:disabled { cursor: wait; opacity: .7; }
+    .toggle-track {
+      display: inline-flex;
+      width: 38px;
+      height: 22px;
+      align-items: center;
+      padding: 3px;
+      border-radius: 999px;
+      background: #aab8ad;
+      transition: background .16s ease;
+    }
+    .toggle-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: white;
+      transition: transform .16s ease;
+    }
+    .random-toggle[aria-checked="true"] .toggle-track { background: #159267; }
+    .random-toggle[aria-checked="true"] .toggle-thumb { transform: translateX(16px); }
+    .toggle-label { font-size: 12px; }
+    .toggle-label strong { margin-left: 3px; }
     #message { color: #64746a; font-size: 12px; }
     footer { padding: 20px 0 4px; color: #89968d; font-size: 11px; line-height: 1.5; }
     @media (max-width: 560px) {
@@ -157,7 +188,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   <main>
     <section class="intro">
       <h1>Sensor simulator</h1>
-      <p>Adjust a sensor value to send it to the farm dashboard. Moving any slider enables manual mode and sends a fresh reading.</p>
+      <p>Sensor values stay fixed by default. Adjust a slider to send an updated value, or resume random readings when you want the simulator running.</p>
     </section>
     <div class="device-status" role="status">
       <span><i class="dot" id="wifi-dot"></i><span id="wifi-state">Checking Wi-Fi…</span></span>
@@ -206,11 +237,14 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
       </div>
     </section>
     <section class="actions">
-      <button id="random-button" type="button">Resume random readings</button>
-      <span id="message" aria-live="polite">Readings are sent to the API on the configured interval.</span>
+      <button id="random-toggle" class="random-toggle" type="button" role="switch" aria-label="Random readings" aria-checked="false">
+        <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+        <span class="toggle-label">Random readings <strong id="random-state">Off</strong></span>
+      </button>
+      <span id="message" aria-live="polite">Random readings are off. Values are fixed until you change a slider.</span>
     </section>
     <footer>
-      This page is hosted by the ESP8266 on your local Wi-Fi. Slider changes send a reading immediately; random mode continues on the configured interval.
+      Developed and designed by Satya Mehta
     </footer>
   </main>
   <script>
@@ -218,7 +252,14 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     const percentFields = new Set(['soilMoisture', 'humidity', 'rainProbability']);
     const ppmFields = new Set(['nitrogen', 'phosphorus', 'potassium']);
     const message = document.getElementById('message');
+    const randomToggle = document.getElementById('random-toggle');
+    const dirtyFields = new Set();
+    let currentManualMode = true;
     let updateTimer;
+    let stateRevision = 0;
+    let stateRequestController;
+    let isSaving = false;
+    let queuedManualMode = null;
 
     function formatValue(field, value) {
       const number = Number(value);
@@ -235,8 +276,13 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     }
 
     function syncState(state) {
-      fields.forEach((field) => updateControl(field, state[field]));
-      document.getElementById('mode').textContent = state.manualMode ? 'Manual values' : 'Random values';
+      currentManualMode = state.manualMode;
+      fields.forEach((field) => {
+        if (!dirtyFields.has(field)) updateControl(field, state[field]);
+      });
+      document.getElementById('mode').textContent = currentManualMode ? 'Fixed values' : 'Random values';
+      randomToggle.setAttribute('aria-checked', String(!currentManualMode));
+      document.getElementById('random-state').textContent = currentManualMode ? 'Off' : 'On';
       document.getElementById('wifi-state').textContent = state.wifiConnected
         ? `Wi-Fi connected · API HTTP ${state.apiStatus || 'not sent yet'}`
         : 'Wi-Fi disconnected';
@@ -244,21 +290,43 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     }
 
     async function readState() {
+      if (isSaving || dirtyFields.size > 0) return;
+
+      const requestRevision = stateRevision;
+      const controller = new AbortController();
+      stateRequestController?.abort();
+      stateRequestController = controller;
       try {
-        const response = await fetch('/settings', { cache: 'no-store' });
+        const response = await fetch('/settings', { cache: 'no-store', signal: controller.signal });
         if (!response.ok) throw new Error('ESP8266 did not return its current state.');
-        syncState(await response.json());
+        const state = await response.json();
+        if (requestRevision !== stateRevision || isSaving || dirtyFields.size > 0) return;
+        syncState(state);
       } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
         message.textContent = error.message;
+      } finally {
+        if (stateRequestController === controller) stateRequestController = undefined;
       }
     }
 
     async function saveSettings(manualMode) {
+      clearTimeout(updateTimer);
+      if (isSaving) {
+        queuedManualMode = manualMode;
+        return;
+      }
+
+      stateRequestController?.abort();
+      stateRevision += 1;
+      const requestRevision = stateRevision;
+      isSaving = true;
+      randomToggle.disabled = true;
       const body = new URLSearchParams({ manual: manualMode ? '1' : '0' });
       if (manualMode) {
         fields.forEach((field) => body.set(field, document.getElementById(field).value));
       }
-      message.textContent = manualMode ? 'Applying manual values and sending a reading…' : 'Resuming random readings…';
+      message.textContent = manualMode ? 'Saving fixed values for the next reading…' : 'Updating random mode…';
       try {
         const response = await fetch('/settings', {
           method: 'POST',
@@ -267,25 +335,41 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
         });
         const state = await response.json();
         if (!response.ok) throw new Error(state.error || 'Could not save sensor values.');
+        if (requestRevision === stateRevision) dirtyFields.clear();
         syncState(state);
         message.textContent = manualMode
-          ? 'Values saved. A fresh reading was queued for the dashboard.'
-          : 'Random readings resumed.';
+          ? 'Fixed values saved. They will be sent with the next scheduled reading.'
+          : 'Random readings are on and will be sent on the configured schedule.';
       } catch (error) {
         message.textContent = error.message;
+      } finally {
+        isSaving = false;
+        randomToggle.disabled = false;
+        if (queuedManualMode !== null) {
+          const nextManualMode = queuedManualMode;
+          queuedManualMode = null;
+          void saveSettings(nextManualMode);
+        }
       }
     }
 
     fields.forEach((field) => {
       const input = document.getElementById(field);
       input.addEventListener('input', () => {
+        stateRevision += 1;
+        dirtyFields.add(field);
+        stateRequestController?.abort();
         updateControl(field, input.value);
         clearTimeout(updateTimer);
-        updateTimer = setTimeout(() => saveSettings(true), 250);
+        updateTimer = setTimeout(() => void saveSettings(true), 250);
+      });
+      input.addEventListener('change', () => {
+        clearTimeout(updateTimer);
+        void saveSettings(true);
       });
     });
 
-    document.getElementById('random-button').addEventListener('click', () => saveSettings(false));
+    randomToggle.addEventListener('click', () => void saveSettings(!currentManualMode));
     readState();
     setInterval(readState, 2000);
   </script>
@@ -393,7 +477,6 @@ void handleSaveSettings() {
   const String requestedMode = webServer.arg("manual");
   if (requestedMode == "0") {
     manualMode = false;
-    sendReadingNow = true;
     webServer.send(200, "application/json", settingsJson());
     return;
   }
@@ -435,7 +518,6 @@ void handleSaveSettings() {
   potassiumValue = potassium;
   rainProbabilityValue = rainProbability;
   manualMode = true;
-  sendReadingNow = true;
   webServer.send(200, "application/json", settingsJson());
 }
 
@@ -554,8 +636,7 @@ void setup() {
 void loop() {
   webServer.handleClient();
 
-  if (sendReadingNow || millis() - lastReadingAt >= READING_INTERVAL_MS) {
-    sendReadingNow = false;
+  if (millis() - lastReadingAt >= READING_INTERVAL_MS) {
     lastReadingAt = millis();
     postReading();
   }
