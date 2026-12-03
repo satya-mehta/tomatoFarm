@@ -114,6 +114,42 @@ test('rejects device writes without the bearer token', async () => {
   assert.match((await response.json()).error, /bearer token/)
 })
 
+test('accepts irrigation start and stop requests and exposes state to the device', async () => {
+  const startResponse = await fetch(`${baseUrl}/api/irrigation`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ running: true }),
+  })
+  assert.equal(startResponse.status, 202)
+  assert.deepEqual(await startResponse.json(), { running: true })
+
+  const unauthorizedPoll = await fetch(`${baseUrl}/api/irrigation?device=1`)
+  assert.equal(unauthorizedPoll.status, 401)
+
+  const devicePoll = await fetch(`${baseUrl}/api/irrigation?device=1`, {
+    headers: { Authorization: 'Bearer test-write-token' },
+  })
+  assert.deepEqual(await devicePoll.json(), { running: true })
+
+  const stopResponse = await fetch(`${baseUrl}/api/irrigation`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ running: false }),
+  })
+  assert.equal(stopResponse.status, 202)
+  assert.deepEqual(await stopResponse.json(), { running: false })
+})
+
+test('rejects irrigation requests without a boolean running state', async () => {
+  const response = await fetch(`${baseUrl}/api/irrigation`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ running: 'yes' }),
+  })
+  assert.equal(response.status, 400)
+  assert.match((await response.json()).error, /boolean/)
+})
+
 test('reports API health and returns a clear error for unknown routes', async () => {
   const healthResponse = await fetch(`${baseUrl}/api/health`)
   assert.equal(healthResponse.status, 200)

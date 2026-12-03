@@ -26,6 +26,41 @@ export async function fetchSensorSnapshot(signal?: AbortSignal): Promise<SensorS
   return snapshot
 }
 
+export async function fetchIrrigationTestState(signal?: AbortSignal): Promise<boolean> {
+  const response = await fetch(`${apiBaseUrl}/irrigation`, {
+    cache: 'no-store',
+    signal,
+  })
+  if (!response.ok) {
+    throw new Error(`Irrigation API returned HTTP ${response.status}.`)
+  }
+  return readIrrigationState(await response.json())
+}
+
+export async function setIrrigationTestRunning(running: boolean): Promise<boolean> {
+  const response = await fetch(`${apiBaseUrl}/irrigation`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ running }),
+  })
+  if (!response.ok) {
+    throw new Error(`Irrigation API returned HTTP ${response.status}.`)
+  }
+  return readIrrigationState(await response.json())
+}
+
+function readIrrigationState(value: unknown): boolean {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !('running' in value) ||
+    typeof value.running !== 'boolean'
+  ) {
+    throw new Error('Irrigation API returned an invalid state.')
+  }
+  return value.running
+}
+
 function isSensorReading(value: unknown): value is SensorReading {
   if (!value || typeof value !== 'object') return false
   const reading = value as Record<string, unknown>

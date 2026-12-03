@@ -914,6 +914,23 @@
   background: #dc2626;
 }
 
+.run-button:disabled {
+  cursor: wait;
+  opacity: .7;
+}
+
+.irrigation-feedback {
+  min-height: 12px;
+  margin-top: 5px;
+  color: #64748b;
+  font-size: 8px;
+  text-align: center;
+}
+
+.irrigation-feedback:not(:empty) {
+  line-height: 1.4;
+}
+
 .water-used {
   margin-top: 12px;
   color: #64748b;

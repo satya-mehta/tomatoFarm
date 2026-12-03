@@ -10,6 +10,7 @@ const allowedOrigins = (process.env.CORS_ORIGIN ?? '')
   .map((origin) => origin.trim())
   .filter(Boolean)
 const history = []
+let irrigationRunning = false
 
 function sendJson(response, statusCode, payload, origin) {
   if (origin && allowedOrigins.includes(origin)) {
@@ -74,6 +75,39 @@ export function createApiServer({ writeToken = process.env.API_WRITE_TOKEN } = {
 
     if (url.pathname === '/api/health' && request.method === 'GET') {
       sendJson(response, 200, { status: 'ok', latestAt: history.at(-1)?.timestamp ?? null }, origin)
+      return
+    }
+
+    if (url.pathname === '/api/irrigation' && request.method === 'GET') {
+      if (url.searchParams.get('device') === '1' && !hasWriteAccess(request, writeToken)) {
+        sendJson(response, 401, { error: 'A valid bearer token is required to read device commands.' }, origin)
+        return
+      }
+      sendJson(response, 200, { running: irrigationRunning }, origin)
+      return
+    }
+
+    if (url.pathname === '/api/irrigation' && request.method === 'POST') {
+      if (process.env.NODE_ENV === 'production' && (!origin || !allowedOrigins.includes(origin))) {
+        sendJson(response, 403, { error: 'Irrigation control is only available to the configured dashboard origin.' }, origin)
+        return
+      }
+
+      let payload
+      try {
+        payload = await readJsonBody(request)
+      } catch (error) {
+        sendJson(response, 400, { error: error.message }, origin)
+        return
+      }
+
+      if (typeof payload?.running !== 'boolean') {
+        sendJson(response, 400, { error: 'running must be a boolean.' }, origin)
+        return
+      }
+
+      irrigationRunning = payload.running
+      sendJson(response, 202, { running: irrigationRunning }, origin)
       return
     }
 

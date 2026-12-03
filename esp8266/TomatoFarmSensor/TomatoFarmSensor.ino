@@ -3,6 +3,7 @@
 #include <ESP8266WebServer.h>
 #include <WiFiClient.h>
 #include <WiFiClientSecure.h>
+#include <Ticker.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,11 +12,17 @@
 
 const char* DEVICE_ID = "tomato-bed-01";
 const unsigned long READING_INTERVAL_MS = 3000;
+const unsigned long IRRIGATION_POLL_INTERVAL_MS = 1000;
+const unsigned long IRRIGATION_BLINK_INTERVAL_MS = 500;
 
 ESP8266WebServer webServer(80);
 BearSSL::X509List renderRootCa(RENDER_ROOT_CA_CERT);
+Ticker irrigationLedTicker;
 unsigned long lastReadingAt = 0;
+unsigned long lastIrrigationPollAt = 0;
 bool manualMode = true;
+bool irrigationRunning = false;
+volatile bool irrigationLedOn = false;
 int lastApiStatus = 0;
 
 float soilMoistureValue = 68.0;
@@ -577,6 +584,97 @@ int sendPayload(WiFiClient& client, const String& payload) {
   return statusCode;
 }
 
+String irrigationApiUrl() {
+  String url = API_URL;
+  const int readingsPath = url.lastIndexOf("/readings");
+  if (readingsPath < 0) return "";
+  url.remove(readingsPath);
+  url += "/irrigation?device=1";
+  return url;
+}
+
+bool readIrrigationState(WiFiClient& client, bool& running) {
+  const String url = irrigationApiUrl();
+  if (url.length() == 0) {
+    Serial.println("API_URL must end in /readings to poll irrigation commands.");
+    return false;
+  }
+
+  HTTPClient http;
+  if (!http.begin(client, url)) {
+    Serial.println("Could not initialize the irrigation state request.");
+    return false;
+  }
+
+  http.setTimeout(1500);
+  if (strlen(API_TOKEN) > 0) {
+    http.addHeader("Authorization", String("Bearer ") + API_TOKEN);
+  }
+  const int statusCode = http.GET();
+  if (statusCode != 200) {
+    if (statusCode < 0) {
+      Serial.printf("Irrigation state request failed: %s\n", http.errorToString(statusCode).c_str());
+    } else {
+      Serial.printf("Irrigation state request returned HTTP %d\n", statusCode);
+    }
+    http.end();
+    return false;
+  }
+
+  const String response = http.getString();
+  http.end();
+  if (response.indexOf("\"running\":true") >= 0) {
+    running = true;
+    return true;
+  }
+  if (response.indexOf("\"running\":false") >= 0) {
+    running = false;
+    return true;
+  }
+
+  Serial.println("Irrigation API returned an invalid state.");
+  return false;
+}
+
+void toggleIrrigationLed() {
+  irrigationLedOn = !irrigationLedOn;
+  digitalWrite(LED_BUILTIN, irrigationLedOn ? LOW : HIGH);
+}
+
+void applyIrrigationState(bool running) {
+  if (irrigationRunning == running) return;
+
+  irrigationRunning = running;
+  if (irrigationRunning) {
+    irrigationLedOn = true;
+    digitalWrite(LED_BUILTIN, LOW);
+    irrigationLedTicker.attach_ms(IRRIGATION_BLINK_INTERVAL_MS, toggleIrrigationLed);
+    Serial.println("Irrigation LED test started.");
+  } else {
+    irrigationLedTicker.detach();
+    irrigationLedOn = false;
+    digitalWrite(LED_BUILTIN, HIGH);
+    Serial.println("Irrigation LED test stopped.");
+  }
+}
+
+void pollIrrigationState() {
+  if (WiFi.status() != WL_CONNECTED) return;
+
+  bool requestedState = irrigationRunning;
+  bool receivedState = false;
+  if (usesHttpsApi()) {
+    BearSSL::WiFiClientSecure secureClient;
+    secureClient.setTrustAnchors(&renderRootCa);
+    receivedState = readIrrigationState(secureClient, requestedState);
+  } else {
+    WiFiClient client;
+    receivedState = readIrrigationState(client, requestedState);
+  }
+
+  if (receivedState) applyIrrigationState(requestedState);
+}
+
 void postReading() {
   if (WiFi.status() != WL_CONNECTED) {
     connectToWiFi();
@@ -616,6 +714,8 @@ void postReading() {
 
 void setup() {
   Serial.begin(115200);
+  pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, HIGH);
   randomSeed(ESP.getChipId() ^ micros());
   connectToWiFi();
   if (usesHttpsApi()) synchronizeClock();
@@ -636,8 +736,15 @@ void setup() {
 void loop() {
   webServer.handleClient();
 
-  if (millis() - lastReadingAt >= READING_INTERVAL_MS) {
-    lastReadingAt = millis();
+  unsigned long now = millis();
+  if (now - lastIrrigationPollAt >= IRRIGATION_POLL_INTERVAL_MS) {
+    lastIrrigationPollAt = now;
+    pollIrrigationState();
+  }
+
+  now = millis();
+  if (now - lastReadingAt >= READING_INTERVAL_MS) {
+    lastReadingAt = now;
     postReading();
   }
 

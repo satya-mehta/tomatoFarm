@@ -33,6 +33,10 @@ same trusted Wi-Fi can reach it.
   to 500 evenly spaced readings from the requested recent range. The API keeps
   at most 10,000 readings in memory.
 - `POST /api/readings` accepts a sensor payload and adds a server timestamp.
+- `GET /api/irrigation` returns the desired irrigation-test state.
+- `POST /api/irrigation` accepts `{"running":true}` or `{"running":false}` from
+  the configured dashboard origin in production. The ESP polls the
+  authenticated `GET /api/irrigation?device=1` route.
 - `npm run test:api` runs the API validation and endpoint tests.
 
 The ESP8266 sketch is in `esp8266/TomatoFarmSensor/TomatoFarmSensor.ino`.
@@ -85,6 +89,14 @@ extra API post. The **Random readings** toggle enables or pauses the separate
 random generator functions. Replace those functions with actual sensor reads
 when the hardware is connected. The API validates each value and returns HTTP
 `201` for accepted readings.
+
+The dashboard's irrigation **Run Now** button sets a test-running state in the
+API. The ESP polls that state once per second using its device bearer token and
+blinks the ESP8266 onboard LED (`LED_BUILTIN`, active-low) on/off every 500 ms;
+**Stop Run** turns the LED off. This is a connectivity/LED test only and does
+not operate a pump or valve. The desired state is held in API memory and resets
+to stopped if the API restarts. Deploy the API, rebuild the dashboard, and
+upload the updated ESP sketch for this end-to-end feature.
 
 Local development leaves the write token unset for convenience, so keep the
 local API on a trusted network. The Render deployment requires a bearer token

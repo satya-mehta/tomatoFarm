@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowDownToLine,
   Check,
@@ -32,6 +32,7 @@ import {
 } from '../data/mockData'
 import type { SensorReading, AlertItem } from '../data/mockData'
 import type { SensorConnection } from '../hooks/useSensorData'
+import { fetchIrrigationTestState, setIrrigationTestRunning } from '../api/sensorApi'
 import './Dashboard.css'
 
 function exportTelemetry(format: 'csv' | 'json', readings: SensorReading[]) {
@@ -78,6 +79,9 @@ function Dashboard({ readings, connection, errorMessage, lastUpdated }: Dashboar
   const [alertListOpen, setAlertListOpen] = useState(false)
   const [autoMode, setAutoMode] = useState(true)
   const [irrigationRunning, setIrrigationRunning] = useState(false)
+  const [irrigationPending, setIrrigationPending] = useState(false)
+  const [irrigationError, setIrrigationError] = useState<string | null>(null)
+  const irrigationRevision = useRef(0)
   const [historyRange, setHistoryRange] = useState<'7D' | '30D' | '90D'>('7D')
   const [trendRange, setTrendRange] = useState('24 Hours')
   const latestReading = readings.at(-1) ?? mockSensorHistory[mockSensorHistory.length - 1]
@@ -93,6 +97,36 @@ function Dashboard({ readings, connection, errorMessage, lastUpdated }: Dashboar
     waiting: 'Waiting for ESP8266',
     offline: 'Demo data',
   }[connection]
+  useEffect(() => {
+    const controller = new AbortController()
+    const revision = irrigationRevision.current
+    let active = true
+    void fetchIrrigationTestState(controller.signal)
+      .then((running) => {
+        if (active && irrigationRevision.current === revision) setIrrigationRunning(running)
+      })
+      .catch((error: unknown) => {
+        if (!active || (error instanceof DOMException && error.name === 'AbortError')) return
+        setIrrigationError(error instanceof Error ? error.message : 'Unable to reach irrigation API.')
+      })
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [])
+  const toggleIrrigationTest = async () => {
+    const requestedState = !irrigationRunning
+    irrigationRevision.current += 1
+    setIrrigationPending(true)
+    setIrrigationError(null)
+    try {
+      setIrrigationRunning(await setIrrigationTestRunning(requestedState))
+    } catch (error) {
+      setIrrigationError(error instanceof Error ? error.message : 'Unable to update irrigation test.')
+    } finally {
+      setIrrigationPending(false)
+    }
+  }
   const metricCards = [
     { label: 'SOIL MOISTURE', value: `${latestReading.soilMoisture}%`, status: 'Optimal', icon: Sprout, tone: 'soil' as const },
     { label: 'TEMPERATURE', value: `${latestReading.temperature}°C`, status: 'Normal', icon: ThermometerSun, tone: 'temperature' as const },
@@ -277,12 +311,16 @@ function Dashboard({ readings, connection, errorMessage, lastUpdated }: Dashboar
           </div>
           <button
             className={`run-button${irrigationRunning ? ' run-button--active' : ''}`}
-            onClick={() => setIrrigationRunning((running) => !running)}
+            disabled={irrigationPending}
+            onClick={() => void toggleIrrigationTest()}
             type="button"
           >
             {irrigationRunning ? <X size={14} /> : <Play size={14} fill="currentColor" />}
-            {irrigationRunning ? 'Stop Run' : 'Run Now'}
+            {irrigationPending ? 'Sending…' : irrigationRunning ? 'Stop Run' : 'Run Now'}
           </button>
+          <div aria-live="polite" className="irrigation-feedback">
+            {irrigationError ?? (irrigationRunning ? 'LED test requested' : 'LED test stopped')}
+          </div>
           <div className="water-used"><span>Water Used Today</span><strong>42 L</strong></div>
         </article>
 
